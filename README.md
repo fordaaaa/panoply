@@ -6,8 +6,6 @@
 
 **An agent toolkit: skills, MCP servers and agents, written once and compiled to Claude Code, opencode and Cursor.**
 
-Skills, MCP servers and agents live in one canonical source, and `node build.mjs` compiles each one to the agents that support it: skills for Claude Code, agents for opencode, MCP servers for all three. Prompts for anything else are copied out as plain text. The slash commands that came first are still here, documented under [Legacy slash commands](#legacy-slash-commands).
-
 [![License](https://img.shields.io/github/license/fordaaaa/panoply?style=flat-square&color=4c9a2a&labelColor=1c1c1c)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/fordaaaa/panoply?style=flat-square&logo=github&color=f5c542&labelColor=1c1c1c)](https://github.com/fordaaaa/panoply/stargazers)
 ![Claude Code](https://img.shields.io/badge/Claude_Code-D97757?style=flat-square&logo=anthropic&logoColor=white)
@@ -17,6 +15,8 @@ Skills, MCP servers and agents live in one canonical source, and `node build.mjs
 </div>
 
 ---
+
+Skills, MCP servers and agents live in one canonical source. `node build.mjs` compiles each to the formats its tool supports — skills for Claude Code, agents for opencode, MCP servers for all three — and copies anything else out as plain text prompts. The slash commands from the project's earlier life still install and work; they now live in [`docs/legacy-commands.md`](docs/legacy-commands.md).
 
 ## Contents
 
@@ -46,13 +46,13 @@ git clone https://github.com/fordaaaa/panoply ~/panoply
 node ~/panoply/bin/init.mjs --global   # every project on the machine
 ```
 
-Or run `node ~/panoply/bin/init.mjs` inside one project to scope it there. Either way it detects Claude Code, opencode, or Cursor, installs there, never overwrites a command or skill you wrote yourself, and **configures nothing by default**. Everything starts in local mode. To update, `git -C ~/panoply pull` and rerun it.
+Or run `node ~/panoply/bin/init.mjs` inside one project to scope it there. Either way it detects Claude Code, opencode, or Cursor, installs there, never overwrites a command or skill you wrote yourself, and **configures nothing by default** — everything starts in local mode. To update, `git -C ~/panoply pull` and rerun it.
 
 Using something else? Open [`prompts/`](prompts/), copy a file, replace `{{ARGUMENTS}}`, paste it in.
 
 ## Skills
 
-opencode and Cursor still have no skills; they are installed for Claude Code by `node ~/panoply/bin/init.mjs` and the plugin. Sourced from `skills/*/SKILL.md`, rendered to `.claude/skills/`.
+opencode supports skills natively, but `node ~/panoply/bin/init.mjs` and the plugin currently install them for Claude Code only (`.claude/skills/`); Cursor has no skills. Sourced from `skills/*/SKILL.md`.
 
 | Skill | What it does |
 |:--|:--|
@@ -61,6 +61,7 @@ opencode and Cursor still have no skills; they are installed for Claude Code by 
 | `brig-investigator` / `brig-builder` / `brig-reviewer` | Index-first investigate → plan-only execution → diff-vs-plan review, each with a checkable output format. Vendored from [brig](https://github.com/fordaaaa/context-mcp) `skills/` — brig is the source of truth; refresh with `node bin/sync-brig-skills.mjs`. |
 | `secret-scan` | Runs [betterleaks](https://github.com/betterleaks/betterleaks) on staged changes, the tree, history or a remote repo, always redacted. Sorts each finding into rotate, purge or allowlist. Validates live credentials only with consent. |
 | `security-audit` | Multi-phase security audit with machine-readable findings and validators that check coverage and evidence. Vendored from [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) (MIT). |
+| `cloudflare-audit` | Cloudflare-specific audit: Workers and wrangler config, bindings (D1, R2, KV, Durable Objects, Queues), Access, WAF, DNS/TLS, and deploy tokens. Complements the generic audit above. |
 | `unslop` | Turns AI-looking UI into a designed interface: finds the tells (purple gradients, glows, emoji labels), sets a direction, fixes it pass by pass. Vendored from [heydamir/unslop](https://github.com/heydamir/unslop) (CC BY 4.0, by Damir Sokolovsky). |
 
 ## MCP servers
@@ -80,7 +81,7 @@ Opt-ins pull in with `node ~/panoply/bin/init.mjs --with <name>`. Everything com
 
 ## Agents
 
-opencode-only (Claude Code/Cursor have no equivalent):
+Rendered from `agents/*.md` into `opencode.json`'s `agent` block; opencode consumes them, the other tools don't.
 
 | Agent | Role |
 |:--|:--|
@@ -92,64 +93,15 @@ opencode-only (Claude Code/Cursor have no equivalent):
 | `reviewer` | Fresh-context diff review that ends in `verdict: accept` or `request-changes`. |
 | `verifier` | Runs build, lint and tests and reports pass/fail evidence. Never edits. |
 
-`grunt`, `reviewer` and `verifier` pin free opencode models; delete the `model:` line in `agents/<name>.md` to use your default. Sourced from `agents/*.md`, rendered into `opencode.json`'s `agent` block without touching agents you defined yourself. Starting template for your own repos: [`templates/AGENTS.md`](templates/AGENTS.md).
+`grunt`, `reviewer` and `verifier` pin free opencode models; delete the `model:` line in `agents/<name>.md` to use your default. The build merges these over agents you defined yourself. Starting template for your own repos: [`templates/AGENTS.md`](templates/AGENTS.md).
+
+To install the custom profiles into your global opencode config, `python3 bin/install-opencode-profiles.py` writes them to `~/.config/opencode/agents/`, skipping opencode's built-in profiles (`build`, `plan`, `general`, …). It backs up any file it replaces; `--dry-run` previews, `--dest` overrides the directory.
 
 ## Legacy slash commands
 
-The slash commands below still install with `node ~/panoply/bin/init.mjs` and work as before; they are no longer the main focus of this project.
+The original slash commands still install with `node ~/panoply/bin/init.mjs` and still work, but they are no longer the main focus of this project. Full reference, examples and the design notes: [`docs/legacy-commands.md`](docs/legacy-commands.md).
 
-```
-> /cr-run standard
-
-  Reviewing 84 files with 3 subagents (correctness · performance · security).
-  Estimated ~180k input tokens. Continue? y
-
-  🔴  src/auth/session.ts:142   Session token compared with ==, not timing-safe
-                                 → use crypto.timingSafeEqual
-  🟠  src/api/upload.ts:67      Unbounded read into memory; 2GB upload OOMs the worker
-                                 → stream to disk, cap at configured limit
-  🟡  src/db/pool.ts:23         Pool never drained on SIGTERM; deploys drop in-flight queries
-
-  Verified 3 of 5 reported — dropped 2 I couldn't confirm at the cited line.
-  Local mode: nothing filed. Want me to fix any of these, or start filing?
-```
-
-### Review
-
-| Command | What it does | What it leaves behind |
-|:--|:--|:--|
-| **`/cr-run`** `[quick\|standard\|deep]` | Parallel read-only subagents review your code. Every finding is re-verified against the actual file before it survives. | GitHub issues, or an on-screen report |
-| **`/cr-fix`** `<issue#…\|all>` | Fixes filed issues on one branch, proves the fix by running it, opens a PR. **This one edits code.** | a branch, commits, a PR |
-
-### Plan, verify, debug
-
-| Command | What it does | What it leaves behind |
-|:--|:--|:--|
-| **`/map`** `[refresh]` | Parallel subagents map the repo once, stamped with the commit. Refreshes only what moved. | `.panoply/map.md` |
-| **`/spec`** `[what you want \| resume]` | Turns a request into acceptance criteria + a checklist, then works it one task at a time, ticking boxes on disk. | `.panoply/specs/<slug>.md` |
-| **`/impl`** `[spec-slug \| what to build]` | Implements one task test-first: failing test first, minimal fix, run checks, repeat until criteria pass. Never self-verifies. | ticked spec + RED/GREEN evidence |
-| **`/verify`** `[spec-slug \| diff]` | Grades the diff against criteria written *before* the work, with four parallel checkers. Runs the suite itself. | a verdict in the spec |
-| **`/debug`** `[symptom]` | Every hypothesis gets a falsifying experiment and a recorded result. Nothing is tested twice. | `.panoply/debug/<slug>.md` |
-| **`/prompt`** `[what you want]` | Compiles a half-formed request into a structured prompt + plan. Runs on the cheapest model, so it costs ~nothing. | a prompt you can edit |
-
-### Ship
-
-| Command | What it does | What it leaves behind |
-|:--|:--|:--|
-| **`/commit`** `[<files…>]` | Verifies the diff with the repo's own checks, then commits on the current branch. Never pushes. | a local commit |
-| **`/test-gen`** `[<files…>\|diff]` | Finds changed lines with no coverage, generates tests in the repo's framework, proves them green. | new test files |
-| **`/ci-fix`** `[<run-id\|pr>]` | Pulls the failing Actions logs, reproduces locally, fixes minimally. Never touches workflows. | uncommitted fix |
-
-### Orient
-
-| Command | What it does | What it leaves behind |
-|:--|:--|:--|
-| **`/onboard`** `[<path>]` | Lands in an unfamiliar repo, reuses `/map`, detects the real stack, records verified build/test commands. | `.panoply/onboard.md` |
-| **`/handoff`** `[save\|resume\|status]` | Snapshots branch, diff, open items, and next actions so a compacted session resumes clean. | `.panoply/handoff.md` |
-
-**The idea:** the repo is the memory; context is disposable. Every command writes or reads a durable artifact, so nothing dies when context compacts or you switch tools. They compose through files (`/map` → `/spec` → `/verify`, `/cr-run` → `/cr-fix`) and still work standalone.
-
-**Make it yours:** drop a markdown file in `commands/` (or `agents/`, or `skills/`), run `node build.mjs`, and it exists in every agent. The bar in [CONTRIBUTING.md](CONTRIBUTING.md): each addition must beat a plain prompt through *structure* — parallel subagents, a durable artifact, a verification loop, or a cheaper model.
+Review `/cr-run` `/cr-fix` · Plan and verify `/map` `/spec` `/impl` `/verify` `/debug` `/prompt` · Ship `/commit` `/test-gen` `/ci-fix` · Orient `/onboard` `/handoff`
 
 ## What it won't do
 
@@ -177,23 +129,14 @@ Two questions, asked the first time you want something filed, saved to `.panoply
 Edit **`commands/`**, **`skills/`**, **`agents/`**, and **`mcp/servers.json`** only; everything else is generated by `node build.mjs`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the house style.
 
 ```
-commands/                  ← the files you edit
+commands/                  ← sources you edit
 ├── _bootstrap.md          ← shared partials, pulled in via {{INCLUDE:_name.md}}
-├── _preflight.md
-├── _severity.md
-├── _untrusted.md
-└── cr-run.md, cr-fix.md         ← review
-    map.md, spec.md, impl.md,    ← plan, test-first impl
-    verify.md, debug.md, prompt.md
-    commit.md, test-gen.md,      ← ship
-    ci-fix.md
-    onboard.md, handoff.md       ← orient
+├── _preflight.md, _severity.md, _untrusted.md
+└── cr-run.md, map.md, spec.md, impl.md, verify.md, …   ← one file per command
 
-skills/*/SKILL.md          ← Claude-Code-only, no opencode/Cursor equivalent
-  (caveman, polyglot)
-
-agents/*.md                ← opencode-only, rendered into opencode.json's agent block
-  (plan, build)
+skills/*/SKILL.md          ← one directory per skill (SKILL.md plus bundled files)
+agents/*.md                ← opencode agent profiles (frontmatter + system prompt)
+mcp/servers.json           ← MCP roster with default/opt-in profiles
       │
       │   node build.mjs
       ▼
@@ -201,6 +144,8 @@ agents/*.md                ← opencode-only, rendered into opencode.json's agen
 .claude/skills/
 .mcp.json          opencode.json        .cursor/mcp.json
 ```
+
+The bar for each addition: it must beat a plain prompt through *structure* — parallel subagents, a durable artifact, a verification loop, or a cheaper model.
 
 ## Credits
 
